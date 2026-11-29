@@ -21,13 +21,9 @@ Open Deep Research is a configurable, fully open-source deep research agent that
 - `utils.py` - Utility functions and helpers
 - `files/` - Research output and example files
 
-### Legacy Implementations (`src/legacy/`)
-Contains two earlier research implementations:
-- `graph.py` - Plan-and-execute workflow with human-in-the-loop
-- `multi_agent.py` - Supervisor-researcher multi-agent architecture
-- `legacy.md` - Documentation for legacy implementations
-- `CLAUDE.md` - Legacy-specific Claude instructions
-- `tests/` - Legacy-specific tests
+### Plan-and-execute workflow
+- `src/open_deep_research/graph.py` defines the workflow with outline approval and parallel section research.
+- The `graph_*` modules provide its configuration, state, prompts, and search helpers.
 
 ### Security (`src/security/`)
 - `auth.py` - Authentication handler for LangGraph deployment

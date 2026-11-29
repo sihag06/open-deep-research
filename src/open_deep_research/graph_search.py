@@ -38,9 +38,9 @@ from langchain_core.tools import tool
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langsmith import traceable
 
-from legacy.configuration import Configuration
-from legacy.state import Section
-from legacy.prompts import SUMMARIZATION_PROMPT
+from open_deep_research.graph_configuration import Configuration
+from open_deep_research.graph_state import Section
+from open_deep_research.graph_prompts import SUMMARIZATION_PROMPT
 
 
 def get_config_value(value):
@@ -1453,51 +1453,6 @@ async def tavily_search(
         return "No valid search results found. Please try different search queries or use a different search API."
 
 
-@tool
-async def azureaisearch_search(queries: List[str], max_results: int = 5, topic: str = "general") -> str:
-    """
-    Fetches results from Azure AI Search API.
-    
-    Args:
-        queries (List[str]): List of search queries
-        
-    Returns:
-        str: A formatted string of search results
-    """
-    # Use azureaisearch_search_async with include_raw_content=True to get content directly
-    search_results = await azureaisearch_search_async(
-        queries,
-        max_results=max_results,
-        topic=topic,
-        include_raw_content=True
-    )
-
-    # Format the search results directly using the raw_content already provided
-    formatted_output = f"Search results: \n\n"
-    
-    # Deduplicate results by URL
-    unique_results = {}
-    for response in search_results:
-        for result in response['results']:
-            url = result['url']
-            if url not in unique_results:
-                unique_results[url] = result
-    
-    # Format the unique results
-    for i, (url, result) in enumerate(unique_results.items()):
-        formatted_output += f"\n\n--- SOURCE {i+1}: {result['title']} ---\n"
-        formatted_output += f"URL: {url}\n\n"
-        formatted_output += f"SUMMARY:\n{result['content']}\n\n"
-        if result.get('raw_content'):
-            formatted_output += f"FULL CONTENT:\n{result['raw_content'][:30000]}"  # Limit content size
-        formatted_output += "\n\n" + "-" * 80 + "\n"
-    
-    if unique_results:
-        return formatted_output
-    else:
-        return "No valid search results found. Please try different search queries or use a different search API."
-
-
 async def select_and_execute_search(search_api: str, query_list: list[str], params_to_pass: dict) -> str:
     """Select and execute the appropriate search API.
     
@@ -1621,15 +1576,3 @@ def stitch_documents_by_url(documents: list[Document]) -> list[Document]:
 def get_today_str() -> str:
     """Get current date in a human-readable format."""
     return datetime.datetime.now().strftime("%a %b %-d, %Y")
-
-
-async def load_mcp_server_config(path: str) -> dict:
-    """Load MCP server configuration from a file."""
-
-    def _load():
-        with open(path, "r") as f:
-            config = json.load(f)
-        return config
-
-    config = await asyncio.to_thread(_load)
-    return config

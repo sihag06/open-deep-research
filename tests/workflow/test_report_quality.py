@@ -17,8 +17,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 # Import the report generation agents
-from legacy.graph import builder
-from legacy.multi_agent import supervisor_builder
+from open_deep_research.graph import builder
 
 # Initialize rich console with force_terminal to ensure output even when pytest captures stdout
 console = Console(force_terminal=True, width=120)
@@ -81,11 +80,6 @@ Evaluation Instructions:
 
 # Define fixtures for test configuration
 @pytest.fixture
-def research_agent(request):
-    """Get the research agent type from command line or environment variable."""
-    return request.config.getoption("--research-agent") or os.environ.get("RESEARCH_AGENT", "multi_agent")
-
-@pytest.fixture
 def search_api(request):
     """Get the search API from command line or environment variable."""
     return request.config.getoption("--search-api") or os.environ.get("SEARCH_API", "tavily")
@@ -96,51 +90,41 @@ def eval_model(request):
     return request.config.getoption("--eval-model") or os.environ.get("EVAL_MODEL", "anthropic:claude-3-7-sonnet-latest")
 
 @pytest.fixture
-def models(request, research_agent):
-    """Get model configurations based on agent type."""
-    if research_agent == "multi_agent":
-        return {
-            "supervisor_model": (
-                request.config.getoption("--supervisor-model") or 
-                os.environ.get("SUPERVISOR_MODEL", "anthropic:claude-3-7-sonnet-latest")
-            ),
-            "researcher_model": (
-                request.config.getoption("--researcher-model") or 
-                os.environ.get("RESEARCHER_MODEL", "anthropic:claude-3-5-sonnet-latest")
-            ),
-        }
-    else:  # graph agent
-        return {
-            "planner_provider": (
-                request.config.getoption("--planner-provider") or 
-                os.environ.get("PLANNER_PROVIDER", "anthropic")
-            ),
-            "planner_model": (
-                request.config.getoption("--planner-model") or 
-                os.environ.get("PLANNER_MODEL", "claude-3-7-sonnet-latest")
-            ),
-            "writer_provider": (
-                request.config.getoption("--writer-provider") or 
-                os.environ.get("WRITER_PROVIDER", "anthropic")
-            ),
-            "writer_model": (
-                request.config.getoption("--writer-model") or 
-                os.environ.get("WRITER_MODEL", "claude-3-5-sonnet-latest")
-            ),
-            "max_search_depth": int(
-                request.config.getoption("--max-search-depth") or 
-                os.environ.get("MAX_SEARCH_DEPTH", "2")
-            ),
-        }
+def models(request):
+    """Get model configurations for the plan-and-execute graph."""
+    return {
+        "planner_provider": (
+            request.config.getoption("--planner-provider") or 
+            os.environ.get("PLANNER_PROVIDER", "anthropic")
+        ),
+        "planner_model": (
+            request.config.getoption("--planner-model") or 
+            os.environ.get("PLANNER_MODEL", "claude-3-7-sonnet-latest")
+        ),
+        "writer_provider": (
+            request.config.getoption("--writer-provider") or 
+            os.environ.get("WRITER_PROVIDER", "anthropic")
+        ),
+        "writer_model": (
+            request.config.getoption("--writer-model") or 
+            os.environ.get("WRITER_MODEL", "claude-3-5-sonnet-latest")
+        ),
+        "max_search_depth": int(
+            request.config.getoption("--max-search-depth") or 
+            os.environ.get("MAX_SEARCH_DEPTH", "2")
+        ),
+    }
+
+
 
 # Note: Command line options are defined in conftest.py
 # These fixtures still work with options defined there
 
 @pytest.mark.langsmith
-def test_response_criteria_evaluation(research_agent, search_api, models, eval_model):
+def test_response_criteria_evaluation(search_api, models, eval_model):
     """Test if a report meets the specified quality criteria."""
     console.print(Panel.fit(
-        f"[bold blue]Testing {research_agent} report generation with {search_api} search[/bold blue]",
+        f"[bold blue]Testing the plan-and-execute graph report generation with {search_api} search[/bold blue]",
         title="Test Configuration"
     ))
     
@@ -157,81 +141,51 @@ def test_response_criteria_evaluation(research_agent, search_api, models, eval_m
     
     # Log inputs to LangSmith
     t.log_inputs({
-        "agent_type": research_agent, 
+        "agent_type": "graph", 
         "search_api": search_api,
         "models": models,
         "eval_model": eval_model,
         "test": "report_quality_evaluation",
-        "description": f"Testing report quality for {research_agent} with {search_api}"
+        "description": f"Testing report quality for the plan-and-execute graph with {search_api}"
     })
  
-    # Run the appropriate agent based on the parameter
-    if research_agent == "multi_agent":
 
-        # Initial messages
-        initial_msg = [{"role": "user", "content": "Give me a high-level overview of MCP (model context protocol). Keep the report to 3 main body sections. One section on the origins of MPC, one section on interesting examples of MCP servers, and one section on the future roadmap for MCP. Report should be written for a developer audience."}]
+    # Topic query 
+    topic_query = "Give me a high-level overview of MCP (model context protocol). Keep the report to 3 main body sections. One section on the origins of MPC, one section on interesting examples of MCP servers, and one section on the future roadmap for MCP. Report should be written for a developer audience."
 
-        # Checkpointer for the multi-agent approach
-        checkpointer = MemorySaver()
-        graph = supervisor_builder.compile(checkpointer=checkpointer)
+    # Checkpointer for the graph approach
+    checkpointer = MemorySaver()
+    graph = builder.compile(checkpointer=checkpointer)
 
-        # Create configuration with the provided parameters
-        config = {
-            "thread_id": str(uuid.uuid4()),
-            "search_api": search_api,
-            "supervisor_model": models.get("supervisor_model"),
-            "researcher_model": models.get("researcher_model"),
-            "ask_for_clarification": False, # Don't ask for clarification from the user and proceed to write the report
-            "process_search_results": "summarize", # Optionally summarize 
-        }
-        
-        thread_config = {"configurable": config}
+    # Configuration for the graph agent with provided parameters
+    thread = {"configurable": {
+        "thread_id": str(uuid.uuid4()),
+        "search_api": search_api,
+        "planner_provider": models.get("planner_provider", "anthropic"),
+        "planner_model": models.get("planner_model", "claude-3-7-sonnet-latest"),
+        "writer_provider": models.get("writer_provider", "anthropic"),
+        "writer_model": models.get("writer_model", "claude-3-5-sonnet-latest"),
+        "max_search_depth": models.get("max_search_depth", 2),
+    }}
 
-        # Run the workflow with asyncio
-        asyncio.run(graph.ainvoke({"messages": initial_msg}, config=thread_config))
-        
-        # Get the final state once both invocations are complete
-        final_state = graph.get_state(thread_config)
+    async def run_graph_agent(thread):    
+        # Run the graph until the interruption
+        async for event in graph.astream({"topic":topic_query}, thread, stream_mode="updates"):
+            if '__interrupt__' in event:
+                interrupt_value = event['__interrupt__'][0].value
+
+        # Pass True to approve the report plan and proceed to write the report
+        async for event in graph.astream(Command(resume=True), thread, stream_mode="updates"):
+            # console.print(f"[dim]{event}[/dim]")
+            # console.print()
+            None
+
+        final_state = graph.get_state(thread)
         report = final_state.values.get('final_report', "No report generated")
-        console.print(f"[bold green]Report generated with length: {len(report)} characters[/bold green]")
+        return report
 
-    elif research_agent == "graph":
-        
-        # Topic query 
-        topic_query = "Give me a high-level overview of MCP (model context protocol). Keep the report to 3 main body sections. One section on the origins of MPC, one section on interesting examples of MCP servers, and one section on the future roadmap for MCP. Report should be written for a developer audience."
-   
-        # Checkpointer for the graph approach
-        checkpointer = MemorySaver()
-        graph = builder.compile(checkpointer=checkpointer)
-        
-        # Configuration for the graph agent with provided parameters
-        thread = {"configurable": {
-            "thread_id": str(uuid.uuid4()),
-            "search_api": search_api,
-            "planner_provider": models.get("planner_provider", "anthropic"),
-            "planner_model": models.get("planner_model", "claude-3-7-sonnet-latest"),
-            "writer_provider": models.get("writer_provider", "anthropic"),
-            "writer_model": models.get("writer_model", "claude-3-5-sonnet-latest"),
-            "max_search_depth": models.get("max_search_depth", 2),
-        }}
-        
-        async def run_graph_agent(thread):    
-            # Run the graph until the interruption
-            async for event in graph.astream({"topic":topic_query}, thread, stream_mode="updates"):
-                if '__interrupt__' in event:
-                    interrupt_value = event['__interrupt__'][0].value
+    report = asyncio.run(run_graph_agent(thread))
 
-            # Pass True to approve the report plan and proceed to write the report
-            async for event in graph.astream(Command(resume=True), thread, stream_mode="updates"):
-                # console.print(f"[dim]{event}[/dim]")
-                # console.print()
-                None
-            
-            final_state = graph.get_state(thread)
-            report = final_state.values.get('final_report', "No report generated")
-            return report
-    
-        report = asyncio.run(run_graph_agent(thread))
 
     # Get evaluation LLM using the specified model
     criteria_eval_structured_llm = get_evaluation_llm(eval_model)

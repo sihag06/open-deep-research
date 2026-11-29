@@ -132,18 +132,11 @@ You can also deploy your own instance of OAP, and make your own custom agents (l
 1. [Deploy Open Agent Platform](https://docs.oap.langchain.com/quickstart)
 2. [Add Deep Researcher to OAP](https://docs.oap.langchain.com/setup/agents)
 
-### Legacy Implementations 🏛️
+### Research architectures
 
-The `src/legacy/` folder contains two earlier implementations that provide alternative approaches to automated research. They are less performant than the current implementation, but provide alternative ideas understanding the different approaches to deep research.
+| Implementation | Input | Workflow |
+| --- | --- | --- |
+| [Plan and Execute](src/open_deep_research/graph.py) | `topic` | Searches for planning context, proposes a report outline, and pauses for approval or feedback. Approved research sections run in parallel. Each section searches, drafts, and can repeat based on grading feedback. The graph then writes the remaining sections using the researched content and assembles the report in outline order. |
+| [Deep Researcher](src/open_deep_research/deep_researcher.py) | `messages` | Optionally asks for clarification, then generates a research brief. A supervisor delegates focused topics to parallel researchers and can request follow-up research. Workers search and compress evidence, and a dedicated model synthesizes the final report. |
 
-#### 1. Workflow Implementation (`legacy/graph.py`)
-- **Plan-and-Execute**: Structured workflow with human-in-the-loop planning
-- **Sequential Processing**: Creates sections one by one with reflection
-- **Interactive Control**: Allows feedback and approval of report plans
-- **Quality Focused**: Emphasizes accuracy through iterative refinement
-
-#### 2. Multi-Agent Implementation (`legacy/multi_agent.py`)  
-- **Supervisor-Researcher Architecture**: Coordinated multi-agent system
-- **Parallel Processing**: Multiple researchers work simultaneously
-- **Speed Optimized**: Faster report generation through concurrency
-- **MCP Support**: Extensive Model Context Protocol integration
+Both graphs are available in LangGraph Studio. For programmatic use of Plan and Execute, compile its `builder` with a checkpointer, supply a `thread_id`, and resume the same thread with `Command(resume=True)` to approve the outline or with feedback text to revise it. See the [workflow notebook](examples/graph.ipynb).
